@@ -14,7 +14,10 @@ const prefix = persona?.config?.prefix ?? '';
 test('reserved2 YAML resolves to the expected persona and template variables', () => {
   assert.equal(persona?.name, '@deepseek-ai/dsh-persona');
   assert.match(prefix, /\{\{model\}\}/);
-  assert.match(persona.config.suffix, /\{\{cwd\}\}/);
+  // QQ preset 没有文件/命令类工具，agent loop 不注册 {{cwd}}：
+  // 写进 suffix 会变成 unknown prompt variable，整轮装配失败。所以 suffix 必须是空的。
+  assert.equal(persona.config.suffix ?? '', '', 'suffix 不能有内容（{{cwd}} 会炸）');
+  assert.ok(!String(persona.config.suffix || '').includes('{{cwd}}'));
   assert.equal(Object.hasOwn(persona.config, 'text'), false);
 });
 
@@ -90,8 +93,8 @@ test('autonomy limits and the observation escape hatch stay described', () => {
     '【记忆卫生】', 'qq_memory_append', 'qq_memory_query', 'qq_memory_remove', 'qq_memory_clear',
     // 黑话面
     'qq_slang_query', 'qq_slang_submit', '不重复提交',
-    // 频率上限
-    '普通闲聊约 3~5 轮一张', '别刷屏', '每条只能一张，不能附带文字', '不要频繁拍',
+    // 频率上限（配图/表情的频率口径改过一次：不再限 3~5 轮一张，而是允许更自然的多配图）
+    '每 1~2 条就可以顺手配一张', '别连续刷屏', '每条只能一张，不能附带文字',
     // 会话令牌是硬前置，漏传会被拒绝。
     '作为 token 参数传入',
     // 指定成员唤醒

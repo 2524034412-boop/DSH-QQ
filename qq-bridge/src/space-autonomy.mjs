@@ -10,6 +10,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { mulberry32, seedOf } from './qq-chance.js';
 
 const TICK_MS = 3 * 60 * 1000;      // 3 分钟看一次
 const MIN_STAY_MS = 40 * 60 * 1000; // 同一处至少待 40 分钟
@@ -81,9 +82,9 @@ function weightedPick(items, rnd) {
 }
 
 // 常在什么时间做什么：夜里睡觉，早上往厨房/浴室去
-function timeOfDayRule(hour) {
+function timeOfDayRule(hour, current, rnd) {
   if (hour >= 23 || hour < 6) return { place: '卧室', detail: '灯关了，被子掀了一半' };
-  if (hour >= 6 && hour < 9) return { place: pick(['厨房', '厕所'], Math.random), detail: '早上该起来了' };
+  if (hour >= 6 && hour < 9) return { place: ['厨房', '厕所'].includes(current) ? current : pick(['厨房', '厕所'], rnd), detail: '早上该起来了' };
   return null;
 }
 
@@ -135,8 +136,12 @@ function moodMultiplier(place, ctx) {
   return Math.max(0.1, m);
 }
 
-function pickWeightedByMood(items, ctx, rnd) {
-  const weighted = items.map((i) => ({ ...i, weight: i.weight * moodMultiplier(i.place, ctx) }));
+function pickWeightedByMood(items, ctx, rnd, visits, now) {
+  const weighted = items.map(i => {
+    const recent = visits.filter(v => v.place === i.place && v.at <= now && now - v.at < 8 * 3600000);
+    const repeats = recent.reduce((sum, v) => sum + 2 ** (-(now - v.at) / 7200000), 0);
+    return { ...i, weight: i.weight * moodMultiplier(i.place, ctx) / (1 + repeats) };
+  });
   const total = weighted.reduce((n, i) => n + i.weight, 0);
   if (total <= 0) return items[Math.floor(rnd() * items.length)];
   let r = rnd() * total;
@@ -165,22 +170,19 @@ export function startSpaceAutonomy(opts) {
       if (!state || !state.place) return;   // 还没初始化过，交给页面/命令去建
 
       const now = Date.now();
+      opts.onStay?.(state, now);
       const since = Number(state.since) || Number(state.updatedAt) || now;
       const stayMs = now - since;
-      const hour = new Date().getHours();
+      const hour = new Date(now).getHours();
+      const rng = mulberry32(seedOf('room', state.place, since, Math.floor(now / TICK_MS)));
+      const visits = Array.isArray(state.recentVisits) ? state.recentVisits.slice(-8) : [];
       const ctx = typeof getContext === 'function' ? (getContext() || {}) : {};
 
-      // 夜里先回卧室（不看停留时长，到点就该睡）
-      const rule = timeOfDayRule(hour);
-      if (rule && state.place !== rule.place) {
-        const next = { ...state, place: rule.place, detail: rule.detail, since: now, updatedAt: now };
-        writeJsonAtomic(spaceFile, next);
-        log(`[space] 作息：${state.place} → ${rule.place}（${hour}点）`);
-        return;
-      }
-
-      if (stayMs < MIN_STAY_MS) return;
-      if (Math.random() > MOVE_CHANCE) return;
+      if (ctx.sleeping || stayMs < MIN_STAY_MS) return;
+      const rule = timeOfDayRule(hour, state.place, rng);
+      if (rule?.place === state.place) return;
+      const chance = MOVE_CHANCE * Math.min(1.8, 0.6 + (stayMs - MIN_STAY_MS) / 3600000);
+      if (rng() >= chance) return;
 
       // 换个地方
       const candidates = PLACES.filter((p) => p.place !== state.place);
@@ -188,11 +190,12 @@ export function startSpaceAutonomy(opts) {
       const usable = candidates.filter((p) => known.has(p.place));
       if (!usable.length) return;
 
-      const dest = pickWeightedByMood(usable, ctx, Math.random);
+      const dest = usable.find(item => item.place === rule?.place) || pickWeightedByMood(usable, ctx, rng, visits, now);
       const next = {
         ...state,
         place: dest.place,
-        detail: pick(dest.details, Math.random),
+        detail: dest.place === rule?.place ? rule.detail : pick(dest.details, rng),
+        recentVisits: [...visits, { place: state.place, at: now }].slice(-8),
         since: now,
         updatedAt: now
       };

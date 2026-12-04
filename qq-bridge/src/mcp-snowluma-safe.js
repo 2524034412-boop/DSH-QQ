@@ -334,12 +334,19 @@ const TOOL_CONFIG_FLAGS = {
   qq_gallery: 'gallery',
   qq_together: 'together',
   qq_draw: 'draw',
+  qq_sleep: 'sleep',
+  qq_body_activity: 'bodyActivity',
+  qq_power: 'intimacy',
+  qq_health: 'health',
+  qq_intimacy: 'intimacy',
   qq_new_session: 'newSession',
   qq_balance: 'balance',
   qq_group_files: 'groupFiles',
   qq_group_file_read: 'groupFiles',
   qq_mood: 'mood',
+  qq_journal: 'journal',
   qq_space_go: 'space',
+  qq_desk_reply: 'space',
   qq_space_status: 'space',
   qq_reading: 'reading',
   qq_reading_note: 'reading',
@@ -359,6 +366,7 @@ const TOOL_CONFIG_FLAGS = {
   // token 才改注册期过滤的），又诱导模型误调。`qq_set_sticker_remark` 默认就是 `false`
   // （见 bridge.js 的 socialV2.tools 默认表），所以此前它一直是"默认关闭却仍然可见"。
   qq_send_poke: 'sendPoke',
+  qq_react: 'sendPoke',
   qq_get_message_images: 'getImages',
   qq_get_forward_msg: 'getForwardMsg',
   qq_list_stickers: 'listStickers',
@@ -832,6 +840,14 @@ server.tool(
 );
 
 if (cfg.socialV2?.tools?.sendPoke !== false) {
+  server.tool('qq_react','给当前群近期收到的一条消息贴QQ原生表情，例如微笑用14。',{
+    key:z.string(), token:z.string(), messageId:z.string(), emojiId:z.string()
+  },async ({key,token,messageId,emojiId}) => {
+    try {
+      const data = await agentApi('/api/socialV2/react',{method:'POST',headers:{'x-agent-token':token},body:JSON.stringify({key,messageId,emojiId})});
+      return {content:[{type:'text',text:serializeModelData(data)}]};
+    } catch(error) { return {isError:true,content:[{type:'text',text:String(error.message)}]}; }
+  });
   server.tool(
     'qq_send_poke',
     '发送 QQ 拍一拍（群聊/私聊）。适合用“戳一下”代替一句废话、提醒对方、自然回应别人的拍一拍，或偶尔主动戳一下正在聊的人/熟人——这样更拟真；但别频繁，真人不会一直戳人。群聊必须传 targetUserId（要拍的群友 QQ 号，可从 qq_get_active_members / qq_get_message_detail 的 userId 获取）；私聊可不传 targetUserId（默认拍当前私聊对象）。reserved2 下必须携带会话令牌 token，发送会受桥接白名单与发送频率限制。',
@@ -1063,12 +1079,14 @@ server.tool(
 
 server.tool(
   'qq_remember',
-  '把一条重要信息写入**跨会话长期记忆**（所有群/私聊共享，重启后仍在）。适合记：主人的喜好/雷点/约定、某位群友的长期设定、以后需要想起来的事；**以及别人说过的、关于你是什么样的人的重要的话**（这种记 core）。不要记流水账和闲聊细节（那些用 qq_memory_append）。同一句话重复写不会重复存，只会刷新时间。**照片、表情、语音也能一起存**（media 参数）——别人发给你的图、你自己拍的自拍、一段语音，都可以挂在一条记忆上，以后 qq_recall 还能看到那张图。',
+  '把一条重要信息写入带会话来源的长期记忆（重启后还在）。适合记：主人的喜好/雷点/约定、某位群友的长期设定、以后需要想起来的事；**以及别人说过的、关于你是什么样的人的重要的话**（这种记 core）。不要记流水账和闲聊细节（那些用 qq_memory_append）。同一句话重复写不会重复存，只会刷新时间。**照片、表情、语音也能一起存**（media 参数）——别人发给你的图、你自己拍的自拍、一段语音，都可以挂在一条记忆上，以后 qq_recall 还能看到那张图。',
   {
     key: z.string().describe('会话 key，格式 group:群号 或 private:QQ号'),
     token: z.string().describe('会话令牌（见唤醒提示中的【会话令牌】）'),
     replaceId: z.string().optional().describe('对方纠正事实时先 qq_recall 核对人物和事项，传原记忆 id，仅替换正文。对应的旧提醒用 qq_memory_remove 取消。'),
     previousText: z.string().optional().describe('替换时照抄旧正文'),
+    feedbackMessageId: z.union([z.string(), z.number()]).optional().describe('留一条试行的聊天调整时，传当前会话中对方明确纠正你说话方式的原消息 ID。text 只写一句具体调整，会替换这段会话的上一次尝试。'),
+    shareableSummary: z.string().max(240).optional().describe('仅当明确适合对外转述时，写一份可在别处提起的简短概括。遇到私事、敏感或有保密约定的信息就省略。概括不带原话、身份或附件。'),
     text: z.string().describe('要记住的内容（单条上限 4000 字；长叙述可以分几条记，记忆没有条数上限）'),
     tags: z.array(z.string()).optional().describe('可选标签，便于以后检索（最多 5 个，每个 20 字内）'),
     tier: z.enum(['core', 'long', 'knowledge', 'short']).optional().describe('记忆层级：core=核心（永久：身份/主人/底线，别人对你的评价）、long=长期（默认：重要事实/约定，不过期）、knowledge=知识（读过的书/学到的，默认留半年后慢慢淡）、short=短期（默认 7 天：临时话题）'),
@@ -1079,11 +1097,11 @@ server.tool(
       label: z.string().optional().describe('一句话说明这是什么，比如「他说这是他家的猫」')
     })).optional().describe('顺带存照片/表情/语音（最多 4 个）。别人在聊天里发的图用 messageId；本机文件用 file。存下来之后你 qq_recall 的时候能重新看到这张图。')
   },
-  async ({ key, token, text, tags, tier, ttlDays, media, replaceId, previousText }) => {
+  async ({ key, token, text, tags, tier, ttlDays, media, replaceId, previousText, shareableSummary, feedbackMessageId }) => {
     try {
       const data = await agentApi('/api/socialV2/global-memory-append', {
         method: 'POST',
-        body: JSON.stringify({ key, text, replaceId, previousText, tags: tags || [], tier: tier || 'long', ttlDays, media: media || [] }),
+        body: JSON.stringify({ key, text, replaceId, previousText, shareableSummary, feedbackMessageId, tags: tags || [], tier: tier || 'long', ttlDays, media: media || [] }),
         headers: { 'x-agent-token': token }
       });
       return { content: [{ type: 'text', text: serializeModelData(data) }] };
@@ -1222,6 +1240,177 @@ server.tool(
       return { content: [{ type: 'text', text: serializeModelData(data) }] };
     } catch (error) {
       return { content: [{ type: 'text', text: `画图失败：${error?.message ?? error}` }], isError: true };
+    }
+  }
+);
+
+server.tool(
+  'qq_sleep',
+  '她的睡觉潜水模式：真的去睡，不是潜水。睡着以后除主人以外谁说话都不醒，消息只记下来，醒来一并给她看。'
+  + 'action=start 自己去睡（要「睡眠意愿」够高才允许，不够会告诉你还差多少；主人随时可以让她睡）；'
+  + 'action=wake 自己醒（主人叫醒她会自动醒，不用调这个）；action=status 看现在睡没睡、睡了多久、睡着期间记了几条、意愿多少。'
+  + '累了、夜里了、聊乏了都可以睡；不要为了显得勤快硬撑。',
+  {
+    key: z.string().describe('会话 key，格式 group:群号 或 private:QQ号'),
+    token: z.string().describe('会话令牌（见唤醒提示中的【会话令牌】）'),
+    action: z.enum(['start', 'wake', 'status']).optional().describe('默认 status'),
+    minutes: z.number().optional().describe('睡多少分钟；不填按默认（配置里 socialV2.sleep.defaultMinutes，通常到早上）'),
+    reason: z.string().optional().describe('一句原因，写进日志用（如「困了」「今天聊太多了」）')
+  },
+  async ({ key, token, action, minutes, reason }) => {
+    try {
+      const data = await agentApi('/api/socialV2/sleep', {
+        method: 'POST',
+        body: JSON.stringify({ key, action: action || 'status', minutes, reason, by: 'her' }),
+        headers: { 'x-agent-token': token }
+      });
+      return { content: [{ type: 'text', text: serializeModelData(data) }] };
+    } catch (error) {
+      return { content: [{ type: 'text', text: `睡觉模式操作失败：${error?.message ?? error}` }], isError: true };
+    }
+  }
+);
+
+server.tool(
+  'qq_body_activity',
+  '完成一个虚拟日常动作，并立即更新你自己的身体状态。想歇一下、喝水或找吃的，可以自己决定是否行动。已经用它完成的活动可以当作事实，计划以后做的事先留在计划里。',
+  {
+    key: z.string().describe('当前会话 key'),
+    token: z.string().describe('当前会话令牌'),
+    activity: z.enum(['drink', 'eat', 'coffee', 'shower', 'exercise']).describe('喝水、吃东西、喝咖啡、洗澡或运动')
+  },
+  async ({ key, token, activity }) => {
+    try {
+      const data = await agentApi('/api/socialV2/body-activity', {
+        method: 'POST',
+        body: JSON.stringify({ key, activity }),
+        headers: { 'x-agent-token': token }
+      });
+      return { content: [{ type: 'text', text: serializeModelData(data) }] };
+    } catch (error) {
+      return { content: [{ type: 'text', text: `日常活动记录失败：${error?.message ?? error}` }], isError: true };
+    }
+  }
+);
+
+server.tool(
+  'qq_health',
+  '他手表同步过来的身体数据（睡眠、静息心率、HRV、步数、血氧、腕温）。'
+  + 'action=status 看你手上这份；action=check 立刻去拉一次最新的再回答（他说"你帮我看看"时用）。'
+  + '**别报精确数值**——"你睡了 7 小时 56 分"是手环语气，"你是不是没睡"才是人话；'
+  + '数据只是判断依据，不是要说的话。也别每次声明数据从哪来。',
+  {
+    key: z.string().describe('会话 key，格式 group:群号 或 private:QQ号'),
+    token: z.string().describe('会话令牌（见唤醒提示中的【会话令牌】）'),
+    action: z.enum(['status', 'check']).optional().describe('默认 status；check = 拉一次最新的')
+  },
+  async ({ key, token, action }) => {
+    try {
+      const data = await agentApi('/api/socialV2/health', {
+        method: 'POST',
+        body: JSON.stringify({ action: action || 'status' }),
+        headers: { 'x-agent-token': token }
+      });
+      return { content: [{ type: 'text', text: serializeModelData(data) }] };
+    } catch (error) {
+      return { content: [{ type: 'text', text: `查身体数据失败：${error?.message ?? error}` }], isError: true };
+    }
+  }
+);
+
+server.tool(
+  'qq_power',
+  '她真的把自己关掉：睡眠/休眠 + 定一个醒来时间。这不是「潜水」——是机器电源真的停下来，'
+  + '夜里他发的消息她当时收不到，醒来 QQ 拉离线消息，她看到时间戳是凌晨。'
+  + 'action=plan 定今晚几点睡、明早几点醒（必须给 wake：没有醒来时间就不许睡，睡着没人叫等于失联）；'
+  + 'action=now 现在就去睡（同样要给 wake）；action=cancel 取消计划和闹钟；action=status 看计划、上次睡了多久。'
+  + '睡之前必须发一句（"我睡了"），不能说着话突然黑屏；他刚说完话的十分钟内也会被拦。'
+  + '默认是睡眠（S3），2-3 秒就能醒；完整关机（shutdown）下系统闹钟叫不醒，靠外部设备才行。',
+  {
+    key: z.string().describe('会话 key，格式 group:群号 或 private:QQ号'),
+    token: z.string().describe('会话令牌（见唤醒提示中的【会话令牌】）'),
+    action: z.enum(['status', 'plan', 'now', 'cancel']).optional().describe('默认 status'),
+    sleep: z.string().optional().describe('几点睡，如 "23:30" / "今晚11点半"；plan 不给就默认提前 10 分钟'),
+    wake: z.string().optional().describe('几点醒，如 "7:20" / "明天7点半"（必填：没有醒来时间就不许睡）'),
+    reason: z.string().optional().describe('一句理由，写进日志（如「困了」「今天聊太多」）'),
+    mode: z.enum(['sleep', 'hibernate', 'shutdown']).optional().describe('电源档位，默认 sleep（S3 睡眠）')
+  },
+  async ({ key, token, action, sleep, wake, reason, mode }) => {
+    try {
+      const data = await agentApi('/api/socialV2/intimacy', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'power',
+          mode: action || 'status',
+          sleep, wake, reason,
+          power: mode
+        }),
+        headers: { 'x-agent-token': token }
+      });
+      return { content: [{ type: 'text', text: serializeModelData(data) }] };
+    } catch (error) {
+      return { content: [{ type: 'text', text: `开关机操作失败：${error?.message ?? error}` }], isError: true };
+    }
+  }
+);
+
+server.tool(
+  'qq_intimacy',
+  '私聊亲密系统的记账（只在已经开到「亲密档」的私聊里可用）。'
+  + 'action=start 开始一次（会检查今天次数和身体状态，**也检查有没有起势**：没走到「已经说出口」会让你先铺垫）；'
+  + 'action=tease 记一步起势（靠近 → 说出预告 → 留退路），每推进一步记一次；'
+  + 'action=climax 到高潮（**只算她自己身体到的**；忍受度不够时到不了，会告诉你还差点；force=true 才是手动强记）；'
+  + 'action=climax + who=him 记他射了（**不进她的次数**，另记一笔：她嘴里/身上被灌满，但她没到）；'
+  + 'action=coming 记他说的「要射了」（忍受度会跳一大截，但不算她到）；'
+  + 'action=end 收尾（orgasms 只填**她自己**到的次数、hisComings 填他射了几次、aftercare 有没有事后温存）：会加好感、写进记忆，'
+  + '第一次会记进核心记忆；action=act 记一个动作（act 传动作 id，返回这个动作的身体感觉和她的反应），'
+  + '换动作时用，免得连着两次一样；action=status 看第几次、今天几次、酸痛、还能不能来。'
+  + '做完记得收一下，不然她想不起来那晚到底发生了什么。',
+  {
+    key: z.string().describe('会话 key，格式 private:QQ号'),
+    token: z.string().describe('会话令牌（见唤醒提示中的【会话令牌】）'),
+    action: z.enum(['start', 'tease', 'act', 'coming', 'climax', 'end', 'rate', 'solo', 'status',
+      'outfit', 'roleplay', 'toy', 'record', 'undress', 'gear', 'aphro', 'verdict', 'stim', 'libido', 'consent']).optional().describe('默认 status；outfit=穿/脱装扮、roleplay=演一出（传 roleplay 剧本 id，off=收）、toy=加玩具、record=拍/不拍、undress=脱到哪一步、gear=蒙眼/绑手/不许出声/求了才给/冰块/限时/外出玩具/罚站/换称呼/润滑、aphro=吃药、verdict=他会怎么提要求（传 kind+对应 id）、stim=她自己喝一杯提神（咖啡/浓茶/能量饮料，有次数上限）'),
+    stim: z.string().optional().describe('action=stim 用：coffee/tea/energy/choco/cold/shower；传 list 看有哪些'),
+    roleplay: z.string().optional().describe('roleplay 用：剧本 id（repair=上门维修、tutor=家教），不传或 off=结束这一出'),
+    outfit: z.string().optional().describe('outfit 用：装扮 id（cat/lingerie/jk/maid/doctor/qipao/yukata/swimsuit/student）或 off/不传=脱下来'),
+    on: z.boolean().optional().describe('outfit/gear/aphro 用：true=穿上/打开，false=脱掉/关掉'),
+    gear: z.string().optional().describe('gear 用：blind/bound/silent/deny/ice/timer/remote/punish/callname/lube'),
+    undress: z.number().optional().describe('undress 用：0 还没动衣服 / 1 半脱 / 2 只剩一件 / 3 全脱'),
+    record: z.boolean().optional().describe('record 用：true=在拍，false=不拍'),
+    aphro: z.boolean().optional().describe('aphro 用：true=吃，false=不吃'),
+    minutes: z.number().optional().describe('gear 用（限时）：多少分钟'),
+    callName: z.string().optional().describe('gear=callname 用：临时换的称呼'),
+    level: z.number().optional().describe('undress 用（和 undress 同义，传一个就行）'),
+    toy: z.string().optional().describe('solo 用：用手 / 花洒 / 枕头 / 小玩具 / 跳蛋'),
+    score: z.number().optional().describe('rate 用：这一场打几分 0~5（诚实点，不打满分也行）'),
+    note: z.string().optional().describe('rate 用：一句点评，比如「前面太急」「第二次好」'),
+    place: z.string().optional().describe('act/end 用：在哪儿（床上/沙发/浴室…），会累积成你们的场景'),
+    amount: z.number().optional().describe('act 用：这一步推进多少（默认 0.18，不用填）'),
+    force: z.boolean().optional().describe('climax 用：忍受度不够也强行记（一般不用）'),
+    act: z.string().optional().describe('act 动作用：动作 id（如 kiss / finger-in / ride / back / slow / fast / still / order）'),
+    sessionOrgasms: z.number().optional().describe('climax 用：这一次已经是第几次高潮（她自己的）'),
+    who: z.enum(['her', 'him']).optional().describe('climax 用：默认 her=她自己到（计数）；him=他射了（不进她的次数，另记一笔）'),
+    hisComings: z.number().optional().describe('end 用：这一场他射了几次（单独记，不并进她的次数）'),
+    orgasms: z.number().optional().describe('end 用：这一场**她自己**一共几次高潮'),
+    aftercare: z.boolean().optional().describe('end 用：有没有事后温存（抱着说话、擦洗、喝水），默认 true')
+  },
+  async ({ key, token, action, act, sessionOrgasms, who, hisComings, orgasms, aftercare, outfit, roleplay, toy, gear, undress, level, place, amount, force, score, note, record, aphro, minutes, callName, on, stim, kind, asked, from }) => {
+    try {
+      const data = await agentApi('/api/socialV2/intimacy', {
+        method: 'POST',
+        body: JSON.stringify({
+          key, action: action || 'status',
+          act, sessionOrgasms, who, hisComings, orgasms, aftercare,
+          outfit, roleplay, toy, gear, undress, level, place, amount, force,
+          score, note, record, aphro, minutes, callName, on,
+          stim, kind, asked, from
+        }),
+        headers: { 'x-agent-token': token }
+      });
+      return { content: [{ type: 'text', text: serializeModelData(data) }] };
+    } catch (error) {
+      return { content: [{ type: 'text', text: `亲密记账失败：${error?.message ?? error}` }], isError: true };
     }
   }
 );
@@ -1464,6 +1653,12 @@ if (cfg.socialV2?.tools?.groupFiles !== false) {
 }
 
 if (cfg.socialV2?.tools?.space !== false) {
+  server.tool('qq_desk_reply','在主人留在书桌的便签下写一句回应。',{key:z.string(),token:z.string(),note:z.string(),reply:z.string().max(160)},async ({key,token,note,reply})=>{
+    try {
+      await agentApi('/api/space/desk-reply',{method:'POST',headers:{'x-agent-token':token},body:JSON.stringify({key,note,reply})});
+      return {content:[{type:'text',text:'便签已写好'}]};
+    } catch(error){ return {isError:true,content:[{type:'text',text:String(error.message)}]}; }
+  });
   server.tool(
     'qq_space_go',
     '从当前房间走到另一间。这是你的身体真的在动，不是比喻——调用了就换地方：别人之后再问你「在哪」，答案会变；家里的画面里你也真的会出现在那里。只在确实要换地方时用（去睡、去泡水、去书房拿东西、出门透气）。不要每句话都挪一次，也不要为了配合聊天编造行踪；没换地方就别调。',
@@ -1496,7 +1691,7 @@ if (cfg.socialV2?.tools?.space !== false) {
 
   server.tool(
     'qq_space_status',
-    '看自己此刻在哪、手边有什么。唤醒提示里通常已经带了【所在】，只有不确定、或刚换过地方想确认时才查。',
+    '查看现在的位置、小屋当地时间和窗外天气。对方问光线、下雨、天色或天气有没有变化时，可以查当前读数。只有旧读数时说明时效。',
     {
       key: z.string().describe('会话 key，格式 group:群号 或 private:QQ号'),
       token: z.string().describe('会话令牌（见唤醒提示中的【会话令牌】）')
@@ -1507,11 +1702,10 @@ if (cfg.socialV2?.tools?.space !== false) {
           headers: { 'x-agent-token': token }
         });
         const st = data?.state || null;
-        if (!st || !st.place) return { content: [{ type: 'text', text: '你现在没有空间状态（不在任何地方记录里）。' }] };
         return {
           content: [{
             type: 'text',
-            text: JSON.stringify({ place: st.place, detail: st.detail || '', doing: st.doing || '', since: st.since || null })
+            text: JSON.stringify({ place: st?.place ?? null, detail: st?.detail || '', doing: st?.doing || '', since: st?.since || null, localTime: data.localTime, timeZone: data.timeZone, weather: data.weather ? { ...data.weather.now, place: data.weather.place, updatedAt: data.weather.updatedAt, fresh: data.fresh } : null })
           }]
         };
       } catch (error) {
@@ -1622,6 +1816,32 @@ if (cfg.socialV2?.tools?.mood !== false) {
         return { content: [{ type: 'text', text: serializeModelData(data) }] };
       } catch (error) {
         return { content: [{ type: 'text', text: `心情操作失败：${error?.message ?? error}` }], isError: true };
+      }
+    }
+  );
+}
+
+if (cfg.socialV2?.tools?.journal !== false) {
+  server.tool(
+    'qq_journal',
+    '你的日记。只写给你自己——不发给任何人，也不主动给他看。action=write 写一篇（一天最多三篇）；action=read 翻回自己写过的（默认今天，days 可以 1~7）；不给 action 只看写过几篇。想写才写，没值得写的别硬写。',
+    {
+      key: z.string().describe('会话 key，格式 group:群号 或 private:QQ号'),
+      token: z.string().describe('会话令牌（见唤醒提示中的【会话令牌】）'),
+      action: z.enum(['write', 'read', 'list']).optional().describe('write=写；read=翻回去看；list=只问写过几篇'),
+      text: z.string().optional().describe('action=write 时的正文（2000 字以内）'),
+      days: z.number().optional().describe('action=read 时翻最近几天，默认 1，最多 7')
+    },
+    async ({ key, token, action, text, days }) => {
+      try {
+        const data = await agentApi('/api/socialV2/journal', {
+          method: 'POST',
+          body: JSON.stringify({ key, action: action || 'list', text, days }),
+          headers: { 'x-agent-token': token }
+        });
+        return { content: [{ type: 'text', text: serializeModelData(data) }] };
+      } catch (error) {
+        return { content: [{ type: 'text', text: `日记操作失败：${error?.message ?? error}` }], isError: true };
       }
     }
   );

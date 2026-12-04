@@ -384,6 +384,187 @@ export function renderHerPage() {
     else if(m==='her-hide'){ tickStop(); }
   });
 })();
+
+  // ── 他的身体（数据来自 /api/health）────────────────────────────────────
+  (function(){
+    var css = document.createElement('style');
+    css.textContent = '#hBox{margin:14px 12px 24px;padding:14px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}'
+      + '#hBox h3{margin:0 0 10px;font-size:13px;font-weight:600;opacity:.85;letter-spacing:.5px}'
+      + '#hGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}'
+      + '.hCell{background:rgba(255,255,255,.04);border-radius:10px;padding:8px 10px}'
+      + '.hK{font-size:11px;opacity:.55}.hV{font-size:17px;font-weight:600;margin-top:1px}'
+      + '.hU{font-size:11px;opacity:.5;font-weight:400}'
+      + '#hNote{margin-top:10px;font-size:12px;opacity:.6;line-height:1.5}'
+      + '.hWarn{color:#e3b341}.hBad{color:#f85149}';
+    document.head.appendChild(css);
+
+    var box = document.createElement('div');
+    box.id = 'hBox';
+    box.innerHTML = '<h3>他的身体</h3><div id="hGrid"></div><div id="hNote"></div>';
+    document.body.appendChild(box);
+
+    function cell(k, v, u, cls){
+      if (v === null || v === undefined || v === '' || (typeof v === 'number' && !isFinite(v))) return '';
+      return '<div class="hCell"><div class="hK">' + k + '</div><div class="hV' + (cls ? ' ' + cls : '') + '">' + v + (u ? '<span class="hU"> ' + u + '</span>' : '') + '</div></div>';
+    }
+    function clk(s){ var m = /(\d{1,2}):(\d{2})/.exec(String(s||'')); return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : ''; }
+    function fx(v, d){ return (v === null || v === undefined || !isFinite(v)) ? null : Number(v).toFixed(d === undefined ? 0 : d); }
+
+    function render(){
+      api('/api/health').then(function(h){
+        if (!h || !h.ok) return;
+        if (!h.has) { document.getElementById('hNote').textContent = '还没有数据（手机上 HAE 推一次就有了）'; return; }
+        var m = h.metrics || {}, a = h.all || {}, sw = h.sleepWindow || {};
+        var g = document.getElementById('hGrid');
+        var html = '';
+        html += cell('睡眠', fx(m.sleepH, 1), '小时');
+        if (sw.start) html += cell('上床', clk(sw.start));
+        if (sw.end) html += cell('起床', clk(sw.end));
+        if (a.sleep_deep != null) html += cell('深睡', fx(a.sleep_deep, 1), '小时', a.sleep_deep < 0.9 ? 'hWarn' : '');
+        html += cell('步数', fx(m.steps), '');
+        if (a.walking_running_distance != null) html += cell('步行', fx(a.walking_running_distance, 1), 'km');
+        html += cell('静息心率', fx(m.restingHr), 'bpm');
+        html += cell('日均心率', fx(m.hr), 'bpm');
+        html += cell('HRV', fx(m.hrv), 'ms');
+        if (a.apple_exercise_time != null) html += cell('锻炼', fx(a.apple_exercise_time), '分');
+        if (a.apple_stand_hour != null) html += cell('站立', fx(a.apple_stand_hour), '时');
+        if (a.time_in_daylight != null) html += cell('日照', fx(a.time_in_daylight), '分');
+        if (m.spo2 != null) html += cell('血氧', fx(m.spo2), '%');
+        if (m.wristTemp != null) html += cell('腕温', fx(m.wristTemp, 1), '℃');
+        g.innerHTML = html;
+        var bits = [];
+        bits.push(h.stale ? ('数据偏旧（' + fx(h.ageH, 1) + ' 小时前）') : ('同步于 ' + fx(h.ageH, 1) + ' 小时前'));
+        if (h.location && h.location.place) bits.push('在 ' + h.location.place);
+        var f = h.findings || [];
+        if (f.length) bits.push(f.map(function(x){ return x.text; }).join('；'));
+        document.getElementById('hNote').textContent = bits.join(' · ');
+      }).catch(function(){});
+    }
+    render();
+    setInterval(render, 60000);
+  })();
+
+
+  // ── 她自己的身体（/api/her/body）──────────────────────────────────────
+  (function(){
+    var css = document.createElement('style');
+    css.textContent = '#hbBox{margin:14px 12px 24px;padding:14px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}'
+      + '#hbBox h3{margin:0 0 10px;font-size:13px;font-weight:600;opacity:.85;letter-spacing:.5px}'
+      + '#hbGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}'
+      + '.hbC{background:rgba(255,255,255,.04);border-radius:10px;padding:8px 10px}'
+      + '.hbK{font-size:11px;opacity:.55}.hbV{font-size:17px;font-weight:600;margin-top:1px}'
+      + '.hbU{font-size:11px;opacity:.5;font-weight:400}'
+      + '#hbNote{margin-top:10px;font-size:12px;opacity:.6;line-height:1.5}';
+    document.head.appendChild(css);
+    var box = document.createElement('div');
+    box.id = 'hbBox';
+    box.innerHTML = '<h3>她的身体</h3><div id="hbGrid"></div><div id="hbNote"></div>';
+    document.body.appendChild(box);
+
+    function c(k, v, u, warn){
+      if (v === null || v === undefined || !isFinite(v)) return '';
+      var cls = warn ? ' style="color:#e3b341"' : '';
+      return '<div class="hbC"><div class="hbK">' + k + '</div><div class="hbV"' + cls + '>' + v + (u ? '<span class="hbU"> ' + u + '</span>' : '') + '</div></div>';
+    }
+    function pct(v){ return v == null ? null : Math.round(v * 100) + '%'; }
+
+    function render(){
+      api('/api/her/body').then(function(j){
+        if (!j || !j.ok) return;
+        var v = j.v || {};
+        var g = document.getElementById('hbGrid');
+        var html = '';
+        html += c('心率', Math.round(v.hr), 'bpm', v.hr >= 100);
+        html += c('体温', Number(v.tempC).toFixed(2), '℃', v.tempC >= 37.3);
+        html += c('呼吸', Math.round(v.breath), '次');
+        html += c('累', pct(v.fatigue), '', v.fatigue >= 0.7);
+        html += c('酸', pct(v.soreness), '', v.soreness >= 0.6);
+        html += c('饿', pct(v.hunger), '', v.hunger >= 0.7);
+        html += c('渴', pct(v.thirst), '', v.thirst >= 0.7);
+        html += c('困', pct(v.sleepiness), '', v.sleepiness >= 0.7);
+        html += c('燥', pct(v.arousal), '', v.arousal >= 0.6);
+        if (j.room && j.room.source !== 'default') {
+          var rf = j.room.feel;
+          html += c('屋里', j.room.tempC, '℃' + (j.room.humidity != null ? ' / ' + j.room.humidity + '%' : ''), rf === 'hot' || rf === 'cold');
+        }
+        if (j.cycle) html += c('周期', '第' + j.cycle.day + '天', j.cycle.name || '', j.cycle.phase === 'period');
+        if (v.cramp != null) html += c('坠痛', pct(v.cramp), '', v.cramp >= 0.3);
+        if (v.bloat != null) html += c('水肿', pct(v.bloat), '', v.bloat >= 0.3);
+        g.innerHTML = html;
+        var note = j.brief || '';
+        if (j.debt && j.debt.nights) note += ' · 最近结算睡眠 ' + j.debt.lastNight + ' 小时';
+        if (j.debt && j.debt.hours > 0) note += ' · 累计少睡 ' + j.debt.hours + ' 小时';
+        document.getElementById('hbNote').textContent = note;
+      }).catch(function(){});
+    }
+    render();
+    setInterval(render, 60000);
+  })();
+
+
+  // ── 28 天体温曲线（从她出生算，标出今天在哪）──────────────────────────
+  (function(){
+    var css = document.createElement('style');
+    css.textContent = '#cyBox{margin:14px 12px 24px;padding:14px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}'
+      + '#cyBox h3{margin:0 0 4px;font-size:13px;font-weight:600;opacity:.85;letter-spacing:.5px}'
+      + '#cySub{font-size:11px;opacity:.55;margin-bottom:8px}'
+      + '#cyBox svg{width:100%;height:110px;display:block}';
+    document.head.appendChild(css);
+    var box = document.createElement('div');
+    box.id = 'cyBox';
+    box.innerHTML = '<h3>生理周期 · 28 天</h3><div id="cySub">加载中…</div><div id="cySvg"></div>';
+    document.body.appendChild(box);
+
+    var PHASE_CN = { period: '经期', after: '经后', 'pre-ovulation': '排卵前', ovulation: '排卵期', 'luteal-early': '黄体早期', pms: '经前' };
+
+    function cycleCurveSvg(curve, curDay){
+      if (!curve || !curve.length) return '';
+      var W = 600, H = 100, pad = 6;
+      var temps = curve.map(function(c){ return c.tempBase; });
+      var min = Math.min.apply(null, temps), max = Math.max.apply(null, temps);
+      var span = (max - min) || 0.1;
+      function x(d){ return pad + ((d - 1) / (curve.length - 1)) * (W - pad*2); }
+      function y(t){ return H - pad - ((t - min) / span) * (H - pad*2 - 6); }
+      // 阶段底色
+      var bands = '', colors = { period:'rgba(248,81,73,.18)', after:'rgba(63,185,80,.10)', 'pre-ovulation':'rgba(88,166,255,.10)', ovulation:'rgba(210,153,34,.18)', 'luteal-early':'rgba(210,153,34,.10)', pms:'rgba(188,140,255,.14)' };
+      var start = 0, last = curve[0].phase;
+      for (var i = 1; i <= curve.length; i++){
+        var ph = i < curve.length ? curve[i].phase : null;
+        if (ph !== last){
+          bands += '<rect x="' + x(start+1) + '" y="0" width="' + (x(i) - x(start+1)) + '" height="' + H + '" fill="' + (colors[last]||'transparent') + '"/>';
+          start = i; last = ph;
+        }
+      }
+      var path = curve.map(function(c,i){ return (i?'L':'M') + x(c.day).toFixed(1) + ' ' + y(c.tempBase).toFixed(1); }).join(' ');
+      var cx = x(curDay);
+      return '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">'
+        + bands
+        + '<path d="' + path + '" fill="none" stroke="#58a6ff" stroke-width="2"/>'
+        + '<line x1="' + cx + '" y1="0" x2="' + cx + '" y2="' + H + '" stroke="#f85149" stroke-width="1.5" stroke-dasharray="3 3"/>'
+        + '<circle cx="' + cx + '" cy="' + y(curve[curDay-1].tempBase) + '" r="3.5" fill="#f85149"/>'
+        + '<text x="' + Math.min(W-40, cx+5) + '" y="12" fill="#f85149" font-size="10">今天 第' + curDay + '天</text>'
+        + '</svg>'
+        + '<div style="font-size:10px;opacity:.5;margin-top:4px">'
+        + Object.keys(PHASE_CN).map(function(k){ return (colors[k]?'<span style="display:inline-block;width:9px;height:9px;' + 'background:' + colors[k] + ';margin:0 3px 0 8px;border-radius:2px"></span>' + PHASE_CN[k] : ''); }).join('')
+        + '</div>';
+    }
+
+    function render(){
+      api('/api/her/body').then(function(j){
+        if (!j || !j.ok || !j.curve) return;
+        var day = j.cycle ? j.cycle.day : 1;
+        var bits = [];
+        if (j.born) bits.push('出生第 ' + j.born.daysAlive + ' 天 · 第 ' + j.born.cycleNo + ' 个周期');
+        if (j.cycle) bits.push(j.cycle.name + '第 ' + day + ' 天');
+        if (j.cycle) bits.push('强度 ' + j.cycle.severity);
+        document.getElementById('cySub').textContent = bits.join(' · ');
+        document.getElementById('cySvg').innerHTML = cycleCurveSvg(j.curve, day);
+      }).catch(function(){});
+    }
+    render();
+    setInterval(render, 120000);
+  })();
+
 </script>
 </body></html>`;
 }

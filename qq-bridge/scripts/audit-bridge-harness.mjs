@@ -14,8 +14,37 @@ import * as wait from '../src/v2-wait.js';
 import * as refs from '../src/qq-references.js';
 import * as followUps from '../src/qq-follow-ups.js';
 import * as conversation from '../src/qq-conversation.js';
+import * as behaviorProbability from '../src/qq-behavior-probability.js';
+import * as chance from '../src/qq-chance.js';
+import * as agendaAdopt from '../src/qq-agenda-adopt.js';
+import * as agenda from '../src/qq-agenda.js';
 import * as romance from '../src/qq-romance.js';
 import * as emotions from '../src/qq-emotions.js';
+import * as qqSleep from '../src/qq-sleep.js';
+import * as qqBody from '../src/qq-body-sim.js';
+import * as qqCycle from '../src/qq-cycle-body.js';
+import * as qqRhythm from '../src/qq-rhythm-body.js';
+import * as qqClimate from '../src/qq-climate.js';
+import * as qqSeason from '../src/qq-season.js';
+import * as qqLexicon from '../src/qq-lexicon.js';
+import * as qqWardrobe from '../src/qq-wardrobe.js';
+import * as qqActLib from '../src/qq-act-library.js';
+import * as qqFeasible from '../src/qq-feasible.js';
+import * as qqToys from '../src/qq-toys.js';
+import * as qqResist from '../src/qq-resist.js';
+import * as qqNtr from '../src/qq-ntr.js';
+import * as qqRelation from '../src/qq-relation-state.js';
+import * as qqFriends from '../src/qq-friends.js';
+import * as qqManner from '../src/qq-manner.js';
+import * as qqPublicToy from '../src/qq-public-toy.js';
+import * as qqCross from '../src/qq-cross.js';
+import * as qqPropose from '../src/qq-propose.js';
+import * as qqCompare from '../src/qq-compare.js';
+import * as qqFood from '../src/qq-food.js';
+import * as qqSexflow from '../src/qq-sexflow.js';
+import { abstinenceOf, maybeGetSick, sickOf } from '../src/qq-bind-sex.js';
+import { driveOf, interoceptionOf } from '../src/qq-intero.js';
+import * as qqIntimacy from '../src/qq-intimacy.js';
 import { createSelfieStore } from '../src/selfie-store.mjs';
 import { Notifier } from '../src/notify.js';
 import { WeatherService } from '../src/weather.js';
@@ -130,6 +159,7 @@ export async function bridgeHarness({ config = {}, savedState, files = {}, globa
   return {
     ensureSession, ensureSlangLearnerSession, resolvePresetName, deliverPrompt, drainPromptQueue,
     sendToQQ, sendStickerV2, handleIncoming, startConsoleServer, cfg, state, api, promptQueues,
+    dayRollFor, dayRollLine, detectAdopt, turnCue, legacyChance, appendTranscript, evaluateWakeTriggerV2,
     getSocialV2State, appendSocialV2Message, recordSentMessagesV2, noteComfort,
     buildWakePromptV2, buildWakeSnapshotV2, sendWakePromptV2, scheduleFollowUpV2, socialV2,
     refreshMode, modeAllowed, trackTurnEvent, replayPendingWakeReasonsV2,
@@ -150,7 +180,30 @@ export async function bridgeHarness({ config = {}, savedState, files = {}, globa
     voiceCfg, voiceLibrary, resolveVoicePathForV2, resolveVoicePathForOperator,
     voiceBudgetCheck, sendVoiceV2, sendVoiceForV2, assertOutboundAuditOk,
     setMode(value) { currentMode = value; },
+    // 睡觉潜水模式：测试要能直接让她睡/叫醒，不用绕 HTTP
+    enterSleepV2, wakeSleepV2, sleepStateV2, refreshSleepV2, sleepLineV2,
+    // 私聊亲密档：档位判定、提示词、以及"性暗示算不算冒犯"的入口
+    intimacyStateV2, intimacyLineV2, intimacyCfg, noteOffense, coarseLineFor,
+    // 直接给某个人的亲密档案打补丁（次数/高潮/酸痛），省得测试自己去拼文件
+    seedIntimacy(uid, patch = {}) {
+      const book = intimacyBookV2();
+      const p = partnerOf(book, String(uid));
+      Object.assign(p, patch);
+      saveIntimacyV2(book);
+      return p;
+    },
     setReady(value) { dshReady = value; },
+    // 测试用：释放「已唤醒但回合没收尾」的忙状态。真实环境里靠 turn/end 释放，
+    // 假 DSH 不会发事件，所以同一个会话的第二次唤醒会被判忙、只入队不投递。
+    releaseBusy(key) {
+      pendingWakeKeys.delete(key);
+      promptQueues.delete(key);
+      const sid = state.sessions[key];
+      if (sid) {
+        v2TurnStartAt.delete(sid);
+        collectors.delete(sid);
+      }
+    },
     setPresets(value) { dshPresetIds = value; dshDefaultPreset = 'standard'; },
     resetEpoch() { sessionEpoch++; },
   };
@@ -170,7 +223,9 @@ export async function bridgeHarness({ config = {}, savedState, files = {}, globa
     NodeApiClient: class { constructor() { return api; } },
     SnowLumaWebSocketClient: FakeBot, text: (s) => s,
     discoverDshLaunchToken: () => '', unwrap, createTurnCollector,
-    ...markdown, ...sensitive, ...wait, ...refs, ...followUps, ...conversation, ...romance, ...emotions, ...safeFetch, ...forward, ...slang, ...sticker,
+    ...behaviorProbability, ...chance, ...agendaAdopt, ...agenda,
+    ...qqBody, ...qqCycle, ...qqRhythm, ...qqClimate, ...qqSeason, ...qqLexicon, ...qqWardrobe, ...qqActLib, ...qqFeasible, ...qqToys, ...qqResist, ...qqNtr, ...qqRelation, ...qqFriends, ...qqManner, ...qqPublicToy, ...qqCross, ...qqPropose, ...qqCompare, ...qqFood, ...qqSexflow, abstinenceOf, maybeGetSick, sickOf, driveOf, interoceptionOf,
+    ...markdown, ...sensitive, ...wait, ...refs, ...followUps, ...conversation, ...romance, ...emotions, ...qqSleep, ...qqIntimacy, ...safeFetch, ...forward, ...slang, ...sticker,
     createSelfieStore, Notifier, WeatherService,
     ...modelPrices, ...tokenLedger, ...voiceLib, ...stateAcl, ...presetPrompt, ...coreMemoryHint,
     // 空间（space）是后来加的：读状态要读真实文件，测试里 STATE_DIR 是临时目录，

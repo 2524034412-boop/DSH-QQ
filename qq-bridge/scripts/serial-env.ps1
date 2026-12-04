@@ -98,6 +98,22 @@ $placeNote = ''
 if (-not [string]::IsNullOrEmpty($Place)) { $placeNote = "，房间标签「$Place」" }
 Write-Log "启动：波特率 $Baud，桥接端口 $BridgePort$placeNote"
 
+function Flush-DisplayCmd($sp) {
+  # 桥接把要下发的命令写进 state/display-cmd.txt，这里读出来发到**同一个串口**，然后清空。
+  # 注意：不能另开一个 SerialPort —— 端口已经被这个循环占着，第二个会打不开。
+  $cmdFile = Join-Path $stateDir 'display-cmd.txt'
+  if (-not (Test-Path $cmdFile)) { return }
+  try {
+    $cmd = (Get-Content $cmdFile -Raw).Trim()
+    if ([string]::IsNullOrEmpty($cmd)) { return }
+    $sp.WriteLine($cmd)
+    Set-Content -Path $cmdFile -Value '' -Encoding UTF8
+    Write-Log "已下发屏幕命令：$cmd"
+  } catch {
+    Write-Log "下发屏幕命令失败：$($_.Exception.Message)"
+  }
+}
+
 while ($true) {
   $target = Find-SerialPort
   if (-not $target) {
@@ -109,7 +125,7 @@ while ($true) {
   try {
     $sp = New-Object System.IO.Ports.SerialPort $target, $Baud, 'None', 8, 'One'
     $sp.NewLine = "`n"
-    $sp.ReadTimeout = 45000
+    $sp.ReadTimeout = 1000   # 1 秒一读：屏幕命令不用等 30 秒才下发
     $sp.ReadBufferSize = 4096
     # 不要一打开就拉 DTR/RTS：那会把板子复位一次，读数要重来
     $sp.DtrEnable = $false
@@ -118,6 +134,7 @@ while ($true) {
     Write-Log "已连接 $target"
     while ($true) {
       try {
+        Flush-DisplayCmd $sp
         $line = $sp.ReadLine().Trim()
       } catch [System.TimeoutException] {
         # 固件每 30 秒才吐一行，读超时只表示"暂时没数据"，不是断线。

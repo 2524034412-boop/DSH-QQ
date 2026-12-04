@@ -250,7 +250,36 @@ static void pirPoll() {
 #endif
 }
 
+// ── 串口命令：BLK 0=关背光 / BLK 1=开背光 / LIGHT n=亮度0~255 ──
+static int blkDuty = TFT_BLK_DUTY;
+void handleSerialCmd() {
+#if HAS_DISPLAY && BLK_ON_GPIO
+  if (!Serial.available()) return;
+  String cmd = Serial.readStringUntil('\n');
+  cmd.trim();
+  if (cmd.startsWith("BLK")) {
+    int v = cmd.endsWith("1") ? blkDuty : 0;
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
+    ledcWrite(TFT_BLK, v);
+#else
+    ledcWrite(0, v);
+#endif
+    Serial.printf("{\"blk\":%d}\n", v > 0 ? 1 : 0);
+  } else if (cmd.startsWith("LIGHT")) {
+    int v = cmd.substring(5).toInt();
+    blkDuty = constrain(v, 0, 255);
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
+    ledcWrite(TFT_BLK, blkDuty);
+#else
+    ledcWrite(0, blkDuty);
+#endif
+    Serial.printf("{\"light\":%d}\n", blkDuty);
+  }
+#endif
+}
+
 void loop() {
+  handleSerialCmd();
   pirPoll();
   // 有人/没人这一行每圈都看，状态一变立刻重画（不用等 30 秒）
 #if HAS_DISPLAY

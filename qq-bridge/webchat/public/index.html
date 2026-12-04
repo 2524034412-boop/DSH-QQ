@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#12131a">
+<meta name="theme-color" content="#0a202a">
 <title>鲸鱼池</title>
 <style>
   :root{
@@ -71,20 +71,58 @@
     font-size:15px;font-weight:600}
   #send:disabled{opacity:.45}
   .mini{width:42px;height:42px;border:0;border-radius:12px;background:#232633;color:var(--text);font-size:18px}
+
+  :root{--bg:#091e28;--panel:#112e38;--text:#eff9f6;--dim:#abc4c6;--line:#31515a;--mine:#176f70;--sys:#a2bdbf}
+  body,#gate{background:radial-gradient(ellipse at 14% 0%,#24515a,transparent 53%),linear-gradient(135deg,#102d38,#081a24 85%)}
+  body{width:min(100%,900px);margin:auto;border-inline:1px solid #ffffff15}
+  html{background:#0a202a}
+  #gate{padding:max(18px,env(safe-area-inset-top)) 18px;overflow:auto}
+  .entry{margin:auto;width:min(100%,690px);display:grid;grid-template-columns:1fr 1.2fr;background:#112f3a;border:1px solid #54747a;border-radius:24px;overflow:hidden;box-shadow:0 18px 75px #03131c80}
+  .water{position:relative;min-height:160px;overflow:hidden;background:radial-gradient(ellipse at 33% 27%,#e7f6df 0 6%,#a4d5cc55 6.5%,transparent 25%),linear-gradient(170deg,#679c9c,#366770 48%,#163f53 65%,#0d293b)}
+  .water:before,.water:after{content:'';position:absolute;inset:49% -65% -40%;border-radius:42%;background:repeating-radial-gradient(ellipse at 47% -4%,transparent 0 12px,#b6e8db29 13px,transparent 15px 22px),#245766;transform:rotate(-9deg);animation:tide 13s ease-in-out infinite alternate}
+  .water:after{inset:68% -55% -45%;opacity:.8;background-color:#153e50;animation-direction:alternate-reverse}
+  @keyframes tide{to{transform:translateX(3%) rotate(-6deg)}}
+  .entry form{display:grid;gap:8px;padding:36px;align-content:center}
+  #gate h1{font-family:'Songti SC','SimSun',serif;font-size:34px;letter-spacing:.08em}
+  #gate p{text-align:left;margin:0 0 12px}
+  .entry label{font-size:13px;color:#c6dedd}
+  #gate input,#box,.mini{background:#0d242e}
+  #gate input{max-width:none;margin-bottom:5px}
+  #gate button,#send{background:#a5e5d2;color:#103d3d;cursor:pointer}
+  #gate button{margin-top:7px;max-width:none}
+  #gate .err:empty{display:none}
+  button,input,textarea{transition:background .18s,border-color .18s,box-shadow .18s}
+  button:focus-visible,#gate input:focus,#box:focus-visible{outline:2px solid #a5e5d2;outline-offset:2px}
+  header,footer{background:#102a34}
+  header{padding-inline:clamp(14px,4vw,36px)}
+  .mark{display:grid;place-items:center;background:#244b55;border-radius:14px;width:42px;height:42px;font-size:23px}
+  header .dot{background:#e2b876}
+  header.connected .dot{background:#8ee0ba;box-shadow:0 0 10px #81daba55}
+  #list{min-height:0;padding:20px clamp(12px,4vw,36px);gap:17px}
+  #list:empty:after{content:'还没有消息';margin:auto;color:var(--dim);font-size:14px}
+  .bubble,.her .bubble{background:#20414d;max-width:min(68ch,74vw);border:1px solid #ffffff12}
+  .her .bubble{background:#214b50}
+  .bubble img.pic{max-width:min(52vw,340px);max-height:min(52vw,380px)}
+  footer{padding-inline:clamp(10px,3vw,26px)}
+  .bar{padding:5px;background:#0d242e;border:1px solid var(--line);border-radius:18px}
+  #box{min-width:0}.mini{cursor:pointer}.mini:hover{background:#254751}
+  .typing{height:auto;padding:0 8px}.typing:not(:empty){padding-bottom:7px}
+  @media(max-width:560px){.entry{max-width:370px;grid-template-columns:1fr}.water{min-height:clamp(78px,16dvh,145px)}.entry form{padding:20px 23px}.mini{width:38px}body{border:0}}
+  @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 
-<div id="gate">
+<div id="gate"><div class="entry"><div class="water" aria-hidden="true"></div><form id="joinForm">
   <h1>鲸鱼池</h1>
-  <p>要邀请码才能进来</p>
+  <p>用邀请码加入群聊</p><label for="code">邀请码</label>
   <input id="code" placeholder="邀请码" autocapitalize="characters" autocomplete="off">
-  <input id="nick" placeholder="你的昵称" maxlength="16" autocomplete="off">
+  <label for="nick">你的昵称</label><input id="nick" placeholder="你的昵称" maxlength="16" autocomplete="off">
   <button id="go">进群</button>
-  <div class="err" id="gerr"></div>
+  <div class="err" id="gerr" role="alert"></div></form></div>
 </div>
 
-<header>
+<header><span class="mark" aria-hidden="true">🐋</span>
   <div>
     <div class="t" id="gtitle">鲸鱼池</div>
     <div class="s" id="gsub">连接中…</div>
@@ -92,12 +130,12 @@
   <div class="dot"></div>
 </header>
 
-<div id="list"></div>
+<div id="list" aria-label="聊天记录" tabindex="0"></div>
 <footer>
-  <div class="typing" id="typing"></div>
+  <div class="typing" id="typing" role="status"></div>
   <div class="bar">
     <button id="pick" class="mini" title="发图片/表情">＋</button>
-    <textarea id="box" rows="1" placeholder="说点什么…"></textarea>
+    <textarea id="box" aria-label="消息" rows="1" placeholder="说点什么…"></textarea>
     <button id="poke" class="mini" title="拍一拍">👋</button>
     <button id="send">发送</button>
   </div>
@@ -118,6 +156,7 @@
   function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
   function addMsg(m){
+    const follow = list.scrollHeight - list.scrollTop - list.clientHeight < 64 || (m.role === 'user' && m.nick === ME);
     if (m.role === 'sys') {
       const d = document.createElement('div');
       d.className = 'sys';
@@ -140,7 +179,7 @@
       b.className = 'bubble';
       if (m.kind === 'image' && m.src) {
         const img = document.createElement('img');
-        img.src = m.src; img.className = 'pic';
+        img.src = m.src; img.alt = m.text || '聊天图片'; img.className = 'pic';
         b.appendChild(img);
         if (m.text && m.text !== '[图片]') { const cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = m.text; b.appendChild(cap); }
         b.classList.add('media');
@@ -158,7 +197,7 @@
       row.appendChild(av); row.appendChild(body);
       list.appendChild(row);
     }
-    list.scrollTop = list.scrollHeight;
+    if (follow) list.scrollTop = list.scrollHeight;
   }
 
   function setTyping(on){
@@ -192,6 +231,8 @@
       if (d.type === 'hello') {
         ME = d.me || ME;
         $('gtitle').textContent = d.group || '鲸鱼池';
+        document.querySelector('header').classList.add('connected');
+        list.replaceChildren();
         setMembers(d.members || []);
         (d.messages || []).forEach(addMsg);
       } else if (d.type === 'msg') {
@@ -203,25 +244,27 @@
         setMembers(d.list || []);
       }
     };
-    es.onerror = () => { $('gsub').textContent = '连接断了，正在重连…'; };
+    es.onerror = () => { document.querySelector('header').classList.remove('connected'); $('gsub').textContent = '连接断了，正在重连…'; };
   }
 
   async function say(){
     const text = box.value.trim();
-    if (!text) return;
-    box.value = ''; box.style.height = 'auto';
+    if (!text || sendBtn.disabled) return;
     sendBtn.disabled = true;
     try {
-      await fetch('/api/say', {
+      const response = await fetch('/api/say', {
         method:'POST', headers:{'content-type':'application/json'},
         body: JSON.stringify({ text }),
       });
-    } catch {}
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw Error();
+      if (box.value.trim() === text) { box.value = ''; box.style.height = 'auto'; }
+    } catch { $('typing').textContent = '发送失败，请重试'; }
     sendBtn.disabled = false;
     box.focus();
   }
 
-  $('go').  // 上传图片/表情：先传到服务端，再把这条消息当成带图的消息发出去
+  // 上传图片/表情：先传到服务端，再把这条消息当成带图的消息发出去
   const pickBtn = $('pick'), fileInput = $('file');
   pickBtn.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', async () => {
@@ -240,12 +283,11 @@
     await fetch('/api/say', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: '（拍了拍小鲸鱼）' }) });
   });
 
-  $('go').addEventListener('click', join);
-  $('nick').addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
-  $('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('nick').focus(); });
+  $('joinForm').addEventListener('submit', e => { e.preventDefault(); if (!$('go').disabled) join(); });
+  $('code').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('nick').focus(); } });
   sendBtn.addEventListener('click', say);
   box.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); say(); }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); say(); }
   });
   box.addEventListener('input', () => {
     box.style.height = 'auto';

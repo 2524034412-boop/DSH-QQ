@@ -1,0 +1,3 @@
+[18:32:54] 网页群聊已启动： http://127.0.0.1:3300
+[18:32:54] 群名：鲸鱼池   她的人格卡：roles/独立AI.md
+[18:32:54] 邀请码：node webchat/invite.mjs new --note 朋友 --max 1 --hours 24

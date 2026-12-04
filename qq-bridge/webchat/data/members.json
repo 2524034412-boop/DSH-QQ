@@ -1,0 +1,22 @@
+{
+  "members": [
+    {
+      "token": "1GLd78TmaAwTh_2-WUVdQUYdDnukoRxf",
+      "nick": "老大",
+      "uid": 2524034412,
+      "isOwner": true,
+      "code": "VXP7X2",
+      "joinedAt": "2026-11-12T10:29:21.733Z",
+      "kicked": false
+    },
+    {
+      "token": "eQQO3CH90tO5fvO5GK6W684zZ8QxB1sJ",
+      "nick": "老大",
+      "uid": 2524034412,
+      "isOwner": true,
+      "code": "VXP7X2",
+      "joinedAt": "2026-11-12T10:33:07.502Z",
+      "kicked": false
+    }
+  ]
+}

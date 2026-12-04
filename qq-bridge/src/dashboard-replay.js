@@ -52,6 +52,19 @@ export const replayScript = `
     return d;
   }
 
+  document.addEventListener('click',async function(e){
+    var trigger=e.target.closest('[data-context]');if(!trigger)return;
+    var dialog=document.createElement('dialog'),body=document.createElement('div'),close=document.createElement('button');
+    close.textContent='关闭';close.onclick=function(){dialog.close();};dialog.append(close,body);document.body.append(dialog);
+    dialog.style.cssText='width:min(480px,90vw);max-height:70vh;overflow:auto;border-radius:16px;padding:20px';
+    dialog.onclose=function(){dialog.remove();trigger.focus();};dialog.showModal();body.textContent='读取中…';
+    try {
+      var t=Number(trigger.dataset.ts),params=new URLSearchParams({token:token,dir:trigger.dataset.context,day:new Date(t).toISOString().slice(0,10),at:t});
+      var result=await fetch('/api/console/replay?'+params),data=await result.json();if(!result.ok)throw Error();
+      body.textContent=data.messages.length?'':'没有找到对应的聊天记录';
+      data.messages.forEach(function(m){var line=document.createElement('p');line.textContent=hhmm(m.t)+' '+(m.me?'小鲸鱼':m.s)+' · '+m.x;if(m.t===t)line.style.fontWeight='bold';body.append(line);});
+    }catch(err){body.textContent='读取失败，请关闭后重试';}
+  });
   function loadIndex(){
     info.textContent='读取中…';
     fetch('/api/console/replay?token='+encodeURIComponent(token),{cache:'no-store'})
@@ -76,12 +89,21 @@ export const replayScript = `
       .then(function(r){ return r.json(); })
       .then(function(j){
         if(!j||!j.ok||!j.messages||!j.messages.length){ list.innerHTML='<div class="rp-empty">这一天没有记录。</div>'; info.textContent=''; return; }
-        var msgs=j.messages.slice(-MAX);
+        var msgs=j.messages.concat((j.wakes||[]).map(function(w){
+          var titles={delivered:'已交给模型',deliveryFailed:'模型投递失败',sleeping:'睡觉中，跳过',budget:'额度限制，跳过',quietHours:'免打扰，跳过',outsideDayWindow:'非活跃时段，跳过',noTrigger:'未命中唤醒条件',sent:'已发出 QQ 消息',sendFailed:'QQ 网关发送失败',turnEnded:'模型回合结束'};
+          return {t:w.t,s:(titles[w.outcome]||'唤醒')+' · '+w.reason,wake:true,x:(w.seen||[]).map(function(v){return v.join('：');}).join(' / ')};
+        })).sort(function(a,b){return a.t-b.t;}).slice(-MAX);
+        function reviewKey(m){return JSON.stringify(['qq-replay',d.dir,dayVal,m.t,m.s,m.x.slice(0,80)]);}
+        var choices=['评价','这里希望她接一句','这句接得好','这里追问太多了'];
         var startAt=Math.max(0, msgs.length-ANIM_LAST);
         list.innerHTML=msgs.map(function(m,i){
           return '<div class="rp-msg'+(m.me?' me':'')+(i>=startAt?' rp-in':'')+'">'+
-            '<div class="rp-meta">'+esc(m.me?'我':(m.s||m.u))+' · '+hhmm(m.t)+'</div>'+esc(m.x)+'</div>';
+            '<div class="rp-meta">'+esc(m.me?'我':(m.s||m.u))+' · '+hhmm(m.t)+'</div>'+(m.wake&&m.x?'<details><summary>当时提供的消息</summary>'+esc(m.x)+'</details>':esc(m.x))+' <select aria-label="评价" data-review="'+i+'">'+choices.map(function(c,n){return '<option value="'+n+'"'+(localStorage.getItem(reviewKey(m))===String(n)?' selected':'')+'>'+c+'</option>';}).join('')+'</select></div>';
         }).join('');
+        list.onchange=function(e){
+          var idx=e.target.getAttribute('data-review');
+          if(idx!==null)localStorage.setItem(reviewKey(msgs[Number(idx)]),e.target.value);
+        };
         list.scrollTop=list.scrollHeight;
         info.textContent=j.messages.length+' 条 · 当天共 '+j.total+' 条';
       })

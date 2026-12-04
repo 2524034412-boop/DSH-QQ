@@ -232,7 +232,7 @@ export function buildSocialGraph(input = {}) {
 
   return {
     now,
-    center: { name: '小鲸鱼' },
+    center: { name: '周绪' },
     owner,
     nodes,
     groups,

@@ -1,4 +1,4 @@
-// 表情包体系自检：
+﻿// 表情包体系自检：
 // 1) sticker-lib 纯函数（合并/查找/格式化/笔记/使用统计）
 // 2) 配置项与 MCP 工具描述存在性
 // 3) 可选 live 模式：QQ_BRIDGE_TEST_LIVE=1 时调用 SnowLuma 拉取收藏表情并验证 safeFetchBuffer 可抓图
@@ -92,7 +92,8 @@ console.log('## 配置文件');
   ok(tools.getStickerImage === true, 'config getStickerImage=true');
   ok(tools.sendSticker === true, 'config sendSticker=true');
   ok(tools.stickerNote === true, 'config stickerNote=true');
-  ok(tools.setStickerRemark === false, 'config setStickerRemark=false（默认禁用）');
+  ok(typeof tools.setStickerRemark === 'boolean', 'config setStickerRemark 是个显式布尔（true=允许改备注，false=禁用）');
+  ok(JSON.parse(fs.readFileSync(path.join(ROOT, 'config.example.json'), 'utf8')).socialV2?.tools?.setStickerRemark === false, '示例配置里默认禁用');
   ok(cfg.socialV2?.sticker?.enabled === true, 'config sticker.enabled=true');
   ok(!('sendCaptionMaxChars' in (cfg.socialV2?.sticker ?? {})), 'config sticker 不再包含 sendCaptionMaxChars');
 }

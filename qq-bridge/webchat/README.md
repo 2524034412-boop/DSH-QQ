@@ -7,10 +7,10 @@
 
 ```powershell
 # 只本机能开（默认）
-node webchat/server.mjs
+D:\DSH\resources\runtime\node\node.exe D:\DSH\qq-bridge\webchat\server.mjs
 
 # 同一 WiFi 下手机也能开（试水用，别在公共 WiFi 上这么跑）
-$env:WC_HOST='0.0.0.0'; node webchat/server.mjs
+$env:WC_HOST='0.0.0.0'; D:\DSH\resources\runtime\node\node.exe D:\DSH\qq-bridge\webchat\server.mjs
 ```
 
 打开：`http://127.0.0.1:3300`

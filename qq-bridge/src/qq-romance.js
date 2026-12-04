@@ -1,6 +1,19 @@
 const HOLD = ['thinking', 'friends'];
 const HINT_GAP = 6 * 60 * 60_000;
 const RECENT_SIGNAL_LIMIT = 16;
+const REPAIR_WINDOW = 24 * 60 * 60_000;
+const EVERYDAY_CUES = ['space', 'ready', 'hurt', 'apology', 'repair'];
+
+function everydayCue(text) {
+  const phrase = String(text ?? '').trim().replace(/[。！？!?…]+$/u, '');
+  if (/^(?:我想(?:先)?(?:自己待一会儿|安静一会儿|冷静一下)|(?:我们)?(?:今天|今晚|先)(?:先)?(?:就)?到这[儿里]吧|这个话题先到这[儿里]吧)$/u.test(phrase)) return 'space';
+  if (/^(?:我缓过来了|我冷静下来了|我现在愿意聊刚才的事了)$/u.test(phrase)) return 'ready';
+  if (/^(?:你刚才那样说(?:让我(?:有点)?难过|我听了(?:有点)?难过)|我有点介意你刚才那句话|刚才那句玩笑让我不舒服)$/u.test(phrase)) return 'hurt';
+  if (/^(?:对不起[，,、 ]*(?:刚才)?(?:是我|我)(?:说重了|没听明白|有点凶|那句话说得不合适)|刚才是我说重了[，,、 ]*对不起)$/u.test(phrase)) return 'apology';
+  if (/^(?:我接受你的道歉|谢谢你道歉|我们和好吧|我愿意和好)$/u.test(phrase)) return 'repair';
+  return '';
+}
+
 
 export function relationshipCue(message) {
   const text = String(message ?? '').trim().replace(/[ \t]/g, '').replace(/^(?:(?:那个|嗯|呃)[，,、…]+|[…，,]+)+/u, '').replace(/[。！？!?…~～]+$/u, '');
@@ -16,13 +29,19 @@ export function relationshipCue(message) {
 }
 
 export function readRomanceSignal({ side, text, previous, hint = false, id = '', now = Date.now() }) {
-  const cue = relationshipCue(text) || (hint ? 'hint' : '');
+  let cue = relationshipCue(text) || everydayCue(text) || (hint ? 'hint' : '');
+  // 「好」「嗯」「行」这种一个字的答应，只有在他刚明确邀请过的时候才算数——
+  // 之前只认「我愿意 / 我答应」，于是他说「我们在一起吧」、她回「好」，
+  // 关系状态还是 warm，提示词里继续写「你可以一直把他当朋友」。两处自相矛盾。
+  const previousCue = previous && previous.isSelf !== (side === 'ai')
+    ? relationshipCue(previous.plain || previous.text) : '';
+  if (!cue && previousCue === 'invite' && /^(好|好啊|好呀|嗯|嗯嗯|行|行啊|可以|成|当然|那当然|那就这样|就这样吧)[。！!~～]*$/u.test(String(text ?? '').trim())) {
+    cue = 'accept';
+  }
   if (!cue) return null;
 
   let directResponse = false;
   if (cue === 'accept' || cue === 'thinking') {
-    const previousCue = previous && previous.isSelf !== (side === 'ai')
-      ? relationshipCue(previous.plain || previous.text) : '';
     directResponse = previousCue === 'invite';
     if (cue === 'accept' && !directResponse) return null;
     if (cue === 'thinking' && !['interest', 'invite'].includes(previousCue)
@@ -40,6 +59,10 @@ export function restorePrivateRomance(value) {
     peerHold: HOLD.includes(value.peerHold) ? value.peerHold : '',
     invitationBy: ['ai', 'peer'].includes(value.invitationBy) ? value.invitationBy : '',
     confirmed: value.confirmed === true && value.aiInterest === true && value.peerInterest === true && !value.aiHold && !value.peerHold,
+    aiSpaceAt: Number(value.aiSpaceAt) || 0,
+    peerSpaceAt: Number(value.peerSpaceAt) || 0,
+    repair: value.repair && ['hurt','apology','repair'].includes(value.repair.cue)
+      && ['ai','peer'].includes(value.repair.side) && Number.isFinite(value.repair.at) ? value.repair : null,
     hintAt: Number(value.hintAt) || 0,
     updatedAt: Number(value.updatedAt) || 0,
     seen: Array.isArray(value.seen) ? value.seen.filter((id) => typeof id === 'string').slice(-RECENT_SIGNAL_LIMIT) : []
@@ -59,6 +82,7 @@ export function romanceStage(value) {
 }
 
 export function canSendRomanticCue(value, cue, now = Date.now()) {
+  if (['hint', 'interest', 'invite', 'accept'].includes(cue) && (value?.aiSpaceAt || value?.peerSpaceAt)) return false;
   const stage = romanceStage(value);
   if (cue === 'hint') {
     return ['warm', 'hinted', 'received'].includes(stage) && (!value?.hintAt || now - value.hintAt >= HINT_GAP);
@@ -71,12 +95,23 @@ export function canSendRomanticCue(value, cue, now = Date.now()) {
 
 export function applyRomanceCue(value, { side, cue, id, now = Date.now(), directResponse = false }) {
   if (!cue || !['ai', 'peer'].includes(side) || (id && value?.seen?.includes(id))) return value;
+  if (['hint','interest','invite','accept'].includes(cue) && (value?.aiSpaceAt || value?.peerSpaceAt)) return value;
   if (cue === 'hint' && (side !== 'ai' || !canSendRomanticCue(value, cue, now))) return value;
   if (cue === 'resume' && !value?.[side + 'Hold']) return value;
   if (cue === 'accept' && (!directResponse || !value?.invitationBy || value.invitationBy === side)) return value;
   const state = restorePrivateRomance(value ?? {});
   const other = side === 'ai' ? 'peer' : 'ai';
-  if (cue === 'hint') {
+  if (EVERYDAY_CUES.includes(cue)) {
+    if (cue === 'space') state[side + 'SpaceAt'] = now;
+    else if (cue === 'ready') {
+      if (!state[side + 'SpaceAt']) return value;
+      state[side + 'SpaceAt'] = 0;
+    } else {
+      if (cue === 'repair' && (state.repair?.cue !== 'apology' || state.repair.side === side
+          || now - state.repair.at >= REPAIR_WINDOW)) return value;
+      state.repair = { cue, side, at: now };
+    }
+  } else if (cue === 'hint') {
     state.hintAt = now;
   } else if (cue === 'resume') {
     state[side + 'Hold'] = '';
@@ -146,4 +181,14 @@ const STAGES = {
 
 export function describeRomanceStage(value) {
   return STAGES[romanceStage(value)];
+}
+
+export function everydayRomanceGuidance(state, now = Date.now()) {
+  const pause = state?.aiSpaceAt || state?.peerSpaceAt;
+  const repair = state?.repair;
+  if (pause) return '有人说想先停一下。接得住的话就聊眼前的日常，先别把感情话题带回来。等提出暂停的人自己说缓过来了。';
+  if (!repair || now - repair.at >= REPAIR_WINDOW) return '';
+  if (repair.cue === 'hurt') return '刚才有人明确说被一句话伤到了。先弄清是哪句和为什么，愿意解释或道歉就说具体一点。别靠赌气、冷处理或逼对方表态推动关系。';
+  if (repair.cue === 'apology') return '有人为刚才那句话道过歉。留出时间，看对方怎么回应。对方聊日常就接日常，仍可以稍后说明哪里没聊完。';
+  return '刚才的道歉已经得到回应。可以接回眼前的话题，有些小尴尬可以慢慢消下去。';
 }

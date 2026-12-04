@@ -1,0 +1,14 @@
+{
+  "codes": [
+    {
+      "code": "VXP7X2",
+      "note": "老大专用",
+      "maxUses": 20,
+      "used": 5,
+      "createdAt": "2026-11-12T07:08:00.101Z",
+      "expiresAt": 1797059280101,
+      "revoked": false,
+      "owner": true
+    }
+  ]
+}

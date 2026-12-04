@@ -4,6 +4,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { bridgeHarness } from './audit-bridge-harness.mjs';
+import { conversationEventHint } from '../src/qq-chance.js';
 
 const personal = 'private:123';
 const group = 'group:456';
@@ -50,6 +51,45 @@ async function untilFirstSent(sent) {
   for (let attempt = 0; attempt < 100 && sent().length === 0; attempt++) await delay(5);
   assert.equal(sent().length, 1);
 }
+
+test('临场反应按真实未读消息稳定抽取，过期、已读或本人已接话就结束', () => {
+  const first = { time: time - 1000, seq: 1, userId: 'a', messageId: 'q', plain: '几点开场？' };
+  const cases = [
+    [{ kind: 'poke', poke: { targetIsSelf: true } }, '拍了你'],
+    [{ plain: '我打错了，是下午' }, '更正'],
+    [{ plain: '再补一句，票我买好了' }, '补了一点'],
+    [{ userId: 'b', plain: '三点', quotedMessageId: 'q' }, '引用']
+  ];
+  for (const [fields, label] of cases) {
+    let hits = 0;
+    for (let i = 0; i < 300; i++) {
+      const msg = { time, seq: 2, userId: 'a', messageId: String(i), ...fields };
+      const rows = [first, msg];
+      const hint = conversationEventHint(group, rows, [msg], time);
+      if (hint) { hits++; assert.ok(hint.includes(label)); }
+      assert.equal(conversationEventHint(group, rows, [msg], time + 10), hint);
+      assert.equal(conversationEventHint(group, rows, [], time), '');
+      assert.equal(conversationEventHint(group, rows, [msg], time + 120001), '');
+      assert.equal(conversationEventHint(group, [...rows, { isSelf: true }], [msg], time), '');
+      if (fields.quotedMessageId) assert.equal(conversationEventHint(personal, rows, [msg], time), '');
+    }
+    assert.ok(hits > 0 && hits < 150);
+  }
+});
+
+test('真实消息进入唤醒提示，同一条重建不会重抽或额外发送', async () => {
+  await fixture(async ({ h, append, sent }) => {
+    append(personal, '这周六见', 'first');
+    const st = h.getSocialV2State(personal);
+    let id = 1;
+    while (id < 1000 && !conversationEventHint(personal, [st.recentMessages.at(-1),
+      { userId: '123', messageId: String(id), plain: '我打错了，是周日', time, seq: 2 }], [{ seq: 2 }], time)) id++;
+    assert.ok(id < 1000);
+    append(personal, '我打错了，是周日', String(id));
+    for (let i = 0; i < 2; i++) assert.match(h.buildWakePromptV2(personal, 'replyCheck'), /【这轮可以怎么接】同一个人/);
+    assert.equal(sent().length, 0);
+  });
+});
 
 test('private correction stops the remaining bubbles and releases their send quota', async () => {
   await fixture(async ({ h, request, append, sent }) => {
@@ -166,4 +206,16 @@ test('Bilibili share can retry a confirmed rejection but holds an uncertain atte
     assert.equal((await request(group, 'send-message', short)).status, 409);
     assert.equal(attempt, 3);
   }, undefined, { fetch: fakeGateway });
+});
+
+test('group reaction targets an incoming message in this group', async () => {
+  await fixture(async ({ h, request, append }) => {
+    append(group, '黑曜石饼干', '-91');
+    const fields = { messageId:'-91', emojiId:'14' };
+    const result = await request(group, 'react', fields);
+    assert.equal(result.status, 200, JSON.stringify(result.data));
+    assert.ok(h.calls.http.some(call => call.url.endsWith('/set_msg_emoji_like')));
+    assert.notEqual((await request(personal, 'react', fields)).status, 200);
+    assert.notEqual((await request(group, 'react', {...fields,messageId:'-92'})).status, 200);
+  });
 });

@@ -136,11 +136,34 @@ let bootRecoveryTried = false;
 
 // ── 手机推送 ─────────────────────────────────────────────────────────
 // 桥接挂了的时候它自己没法推，所以看门狗自己读配置、自己发。
+// 冷却：同一类告警 20 分钟内只推一条 —— 重启桥接（换代码）会短暂占不到 3100，
+// 以前的实现在十分钟里推过 8 条「桥接掉线了」，手机上等于刷屏。
+const PUSH_COOLDOWN_FILE = path.join(ROOT, 'state', 'push-cooldown.json');
+const PUSH_COOLDOWN_MS = 20 * 60_000;
+function pushCooldownOk(key, ms = PUSH_COOLDOWN_MS) {
+  try {
+    let j = {};
+    try { j = JSON.parse(fs.readFileSync(PUSH_COOLDOWN_FILE, 'utf8')) || {}; } catch { j = {}; }
+    const last = Number(j[key]) || 0;
+    const now = Date.now();
+    if (now - last < ms) return false;
+    j[key] = now;
+    // 只留最近 24 小时，文件不会越长越大
+    for (const k of Object.keys(j)) if (now - Number(j[k] || 0) > 86400000) delete j[k];
+    fs.writeFileSync(PUSH_COOLDOWN_FILE, JSON.stringify(j), 'utf8');
+    return true;
+  } catch { return true; }
+}
 async function pushPhone(title, body, group = '看门狗') {
   try {
     const cfg = JSON.parse(fs.readFileSync(CONFIG, 'utf8'));
     const n = cfg.notify || {};
     if (n.enabled === false) return;
+    const cooldownMs = Number(n.cooldownMin) > 0 ? Number(n.cooldownMin) * 60_000 : PUSH_COOLDOWN_MS;
+    if (!pushCooldownOk(title, cooldownMs)) {
+      log(`推送冷却中，不发：${title}`);
+      return;
+    }
     const provider = String(n.provider || 'bark');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);

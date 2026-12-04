@@ -1,9 +1,9 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { bridgeHarness } from './audit-bridge-harness.mjs';
-import { romanceStage } from '../src/qq-romance.js';
+import { romanceStage, readRomanceSignal } from '../src/qq-romance.js';
 
 const key = 'private:123';
 const group = 'group:456';
@@ -126,5 +126,40 @@ test('an unrelated short affirmative does not accept an earlier invitation', asy
     receive('改天你想一起打游戏吗', '2');
     assert.equal((await send('我愿意')).status, 200);
     assert.equal(romanceStage(state.romance), 'invited');
+  });
+});
+
+test('一个字的答应也算确认：但只在他刚邀请过的时候', () => {
+  const invite = { isSelf: true, plain: '我们在一起吧' };
+  for (const t of ['好', '嗯', '行', '好啊', '可以', '当然']) {
+    const r = readRomanceSignal({ side: 'peer', text: t, previous: invite });
+    assert.equal(r && r.cue, 'accept', `${t} 应该算答应`);
+    assert.equal(r.directResponse, true);
+  }
+  const chat = { isSelf: true, plain: '今天吃什么' };
+  assert.equal(readRomanceSignal({ side: 'peer', text: '好', previous: chat }), null, '没邀请时不能乱认');
+  assert.equal(readRomanceSignal({ side: 'peer', text: '不行', previous: invite }), null);
+});
+
+test('private disagreement and repair allow ordinary chat without advancing the relationship', async () => {
+  await fixture(async ({ h, state, receive, send }) => {
+    receive('你刚才那样说让我有点难过', '101');
+    assert.equal(state.romance.repair.cue, 'hurt');
+    receive('我想自己待一会儿', '102');
+    assert.ok(state.romance.peerSpaceAt);
+    assert.notEqual((await send('我喜欢你')).status, 200);
+    assert.equal((await send('那张猫图我看到了')).status, 200);
+    assert.equal((await send('对不起，刚才是我说重了')).status, 200);
+    assert.equal(state.romance.repair.cue, 'apology');
+    assert.equal((await send('我们和好吧')).status, 200);
+    assert.equal(state.romance.repair.cue, 'apology');
+    receive('我接受你的道歉', '103');
+    assert.equal(state.romance.repair.cue, 'repair');
+    assert.ok(state.romance.peerSpaceAt);
+    receive('我缓过来了', '104');
+    assert.equal(state.romance.peerSpaceAt, 0);
+    assert.equal(romanceStage(state.romance), 'warm');
+    receive('我想自己待一会儿', '105', group);
+    assert.ok(!h.getSocialV2State(group).romance);
   });
 });

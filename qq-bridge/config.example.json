@@ -63,6 +63,8 @@
                      "interceptNotify":  true
                  },
     "slang":  {
+                  "ignoredBotIds": [],
+                  "ignoredBotNames": ["小肥鱼", "鱼鱼"],
                   "enabled":  true,
                   "extractMinMessages":  10,
                   "extractCooldownMs":  300000,
@@ -182,14 +184,45 @@
                                   "recommendedNameMention":  true,
                                   "recommendedQuestion":  true,
                                   "recommendedPoke":  true,
-                                  "recommendedHint":  "如果你要潜水，推荐先调用 qq_wait_for_messages(timeoutMs=300000) 完成一次沉睡前观察：5 分钟内没人说话就可以设置下一次唤醒并沉睡；若期间有人发新消息，先查看 newMessages，判断不需要你参与可直接沉睡，若参与了则下次想睡需再等观察窗口。潜水时长推荐 5~120 分钟，普通消息概率 0.05；@/名字/关键词/提问唤醒建议保持开启。需要等特定某人/某几人时，可额外设置 triggers.speakerIds。",
+                                  "recommendedHint":  "如果你要潜水，推荐先调用 qq_wait_for_messages(timeoutMs=300000) 完成一次沉睡前观察：5 分钟内没人说话就可以设置下一次唤醒并沉睡；若期间有人发新消息，先查看 newMessages，判断不需要你参与可直接沉睡，若参与了则下次想睡需再等观察窗口。潜水时长推荐 5~120 分钟，普通消息概率参考当前推荐值；@/名字/关键词/提问唤醒建议保持开启。需要等特定某人/某几人时，可额外设置 triggers.speakerIds。",
                                   "batchWindowMs":  8000,
                                   "maxWakePerMinute":  1,
                                   "maxWakePerHour":  12,
                                   "noActionLimit":  3,
                                   "maxWakeConfigReminders":  2
                               },
-                     "send":  {
+                     "romance":  {
+                                   "enabled":  true,
+                                   "intimacy":  {
+                                                    "enabled":  true,
+                                                    "privateOnly":  true,
+                                                    "coupleFromAffinity":  70,
+                                                    "explicitFromAffinity":  85,
+                                                    "allowBreath":  true,
+                                                    "allowExplicit":  true,
+                                                    "system":  {
+                                                                   "enabled":  true,
+                                                                   "maxPerDay":  5,
+                                                                   "restAfterSore":  true,
+                                                                   "firstTimePain":  true,
+                                                                   "affinityGain":  true,
+                                                                   "maxGainPerDay":  8,
+                                                                   "soreDecayPerHour":  0.22,
+                                                                   "orgasmCapPerSession":  4
+                                                               }
+                                                }
+                               },
+                     "sleep":  {
+                                    "enabled":  true,
+                                    "nightStart":  23,
+                                    "nightEnd":  7,
+                                    "minWillingness":  0.55,
+                                    "defaultMinutes":  480,
+                                    "ownerOnly":  true,
+                                    "reportMax":  40,
+                                    "logMax":  200
+                                },
+                      "send":  {
                                   "burstEnabled":  true,
                                   "burstMaxMessages":  8,
                                   "burstIntervalMinMs":  1000,

@@ -83,3 +83,18 @@ audio/
 # 网页群聊的运行时数据：邀请码、成员、上传的图片与语音、日志
 /webchat/data/
 
+# ── 成人功能 / 私人人设数据：不进公开仓库 ──────────────────────────────
+# 说明：她"会不会做"不是提示词写的，而是 src/qq-intimacy.js 等模块算出来的；
+# 提示词里由代码按状态动态注入的成人片段只占 3% 左右。
+# 所以公开仓库可以保留**代码**（那是功能），但这几样必须挡在入口：
+#   1) persona/ 里的私人数据（衣柜、玩具、成人词库、真实人格卡）
+#   2) 任何 runtime 的亲密状态（state/ 已忽略）
+# 缺这些文件时模块会优雅降级（读不到就返回空），核心聊天照常能用。
+/persona/toys.json
+/persona/wardrobe.json
+/persona/lexicon/
+/persona/her-identity.md
+/persona/*.bak-*
+/profiles/
+# 成人向的音色/呻吟素材（体积大且是私人素材；audio/ 已整体忽略，这里再兜一层）
+/audio/moan/

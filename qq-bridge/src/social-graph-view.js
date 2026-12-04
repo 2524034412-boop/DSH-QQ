@@ -309,7 +309,7 @@ export const socialGraphScript = String.raw`
     ctx.fillStyle='#f4faff'; ctx.beginPath(); ctx.arc(cx.x,cx.y,coreR*.5,0,6.283); ctx.fill();
     ctx.strokeStyle='rgba(200,228,255,.62)'; ctx.lineWidth=1.1; ctx.beginPath(); ctx.arc(cx.x,cx.y,coreR*1.3,t*.4,t*.4+4.2); ctx.stroke(); ctx.beginPath(); ctx.arc(cx.x,cx.y,coreR*1.7,-t*.3,-t*.3+3.6); ctx.stroke();
     ctx.font='600 13px '+FONT; ctx.textAlign='center'; ctx.lineJoin='round'; ctx.lineWidth=3.4; ctx.strokeStyle='rgba(2,5,14,.9)'; ctx.strokeText('小鲸鱼',cx.x,cx.y+coreR*2.9+4);
-    ctx.fillStyle='rgba(232,244,255,.96)'; ctx.fillText('小鲸鱼',cx.x,cx.y+coreR*2.9+4); ctx.textAlign='start';
+    ctx.fillStyle='rgba(232,244,255,.96)'; ctx.fillText('周绪',cx.x,cx.y+coreR*2.9+4); ctx.textAlign='start';
 
     // 人物星：从远到近
     all.sort(function(a,b){ return b.sz-a.sz; });

@@ -20,7 +20,10 @@ export function comfyDefaults(cfg) {
   return {
     enabled: d.enabled !== false,
     baseUrl: String(d.baseUrl || 'http://127.0.0.1:8188'),
-    checkpoint: String(d.checkpoint || 'Illustrious-XL-v0.1.safetensors'),
+    checkpoint: String(d.checkpoint || ''),
+    // 她的形象是三次元：二次元底模一律不许用（哪怕有人手动把 checkpoint 改回去）
+    forbiddenCheckpoints: Array.isArray(d.forbiddenCheckpoints) ? d.forbiddenCheckpoints.map(String) : [],
+    waitingFor: String(d.waitingFor || ''),
     width: Number(d.width) || 832,
     height: Number(d.height) || 1216,
     steps: Number(d.steps) || 22,
